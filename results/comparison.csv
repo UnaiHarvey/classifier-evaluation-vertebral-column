@@ -1,0 +1,7 @@
+classifier,macro_f1_imb,macro_f1_bal,f1_difference,acc_minus_f1_imb,acc_minus_f1_bal
+MLE,0.77,0.77,0.001,0.052,0.002
+Naive Bayes,0.795,0.758,0.037,0.041,0.003
+Histogram,0.665,0.577,0.088,0.042,0.017
+Parzen,0.736,0.742,-0.006,0.048,0.002
+kn-NN density,0.755,0.754,0.001,0.038,0.001
+k-NN,0.766,0.741,0.025,0.037,0.003

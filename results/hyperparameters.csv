@@ -1,0 +1,9 @@
+version,classifier,fold 1,fold 2,fold 3,fold 4,fold 5
+imbalanced,Histogram,4.0,2.0,4.0,4.0,3.0
+imbalanced,Parzen,0.75,0.75,0.75,0.75,0.4
+imbalanced,kn-NN density,7.0,7.0,5.0,2.0,5.0
+imbalanced,k-NN,15.0,15.0,9.0,41.0,31.0
+balanced,Histogram,4.0,3.0,3.0,2.0,4.0
+balanced,Parzen,0.5,0.1,0.4,1.0,1.0
+balanced,kn-NN density,5.0,5.0,5.0,10.0,10.0
+balanced,k-NN,5.0,9.0,3.0,21.0,15.0

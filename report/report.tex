@@ -1,0 +1,171 @@
+\documentclass{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[accepted]{icml2026}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xpatch}
+
+\makeatletter
+\def\icmlcorrespondingauthor@text{}
+\xpatchcmd{\printAffiliationsAndNotice}{Correspondence to: \icmlcorrespondingauthor@text.}{}{}{\errmessage{patch failed}}
+\renewcommand{\ICML@appearing}{\textit{Fundamentals of Machine Learning}, academic year 2026/2027.}
+\makeatother
+
+\icmltitlerunning{FML Assignment 2: classifier evaluation}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Assignment 2: evaluation of Bayesian and non-parametric classifiers\\with balanced and imbalanced classes}
+
+  \begin{icmlauthorlist}
+    \icmlauthor{Unai Harvey Gutiérrez}{ua}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{ua}{Bachelor's Degree in Artificial Intelligence Engineering, University of Alicante}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+\makeatletter\gdef\@icmltitlerunning{FML Assignment 2: classifier evaluation}\makeatother
+
+\section{Introduction}
+
+This assignment applies an unbiased evaluation methodology to six classifiers from units 2 and 4 and analyses how each one responds when the balance between classes changes. The two parametric Bayesian classifiers, MLE and Naive Bayes, assume that each class follows a Gaussian. The histogram, Parzen and density kn-NN, on the other hand, estimate the density of each class without assuming its shape and classify with Bayes' rule, multiplying the density by the prior probability. The k-NN rule, instead, estimates the posterior probability directly by voting among neighbours.
+
+MLE, Naive Bayes and the k-NN rule use scikit-learn. The other three, together with Bayes' rule, have been implemented by hand with the formulas from unit 4.
+
+\section{Datasets}
+
+The dataset used is Vertebral Column (Barreto and Neto, 2005), which contains 310 patients described by biomechanical measurements of the pelvis and the lumbar spine. The samples are split into three classes, Spondylolisthesis (150), Normal (100) and Hernia (60). This dataset was chosen because it is multiclass, has few numerical features (needed for the histogram and Parzen to be viable) and has a natural imbalance.
+
+Of the six original features, \texttt{pelvic\_incidence} has been removed because it is the sum of \texttt{pelvic\_tilt} and \texttt{sacral\_slope}. This is necessary because otherwise it makes the covariance matrix of each class singular and leaves the Gaussian MLE undefined. With this feature removed, the highest $R^2$ when predicting one feature from the others is 0.57, so no exact linear dependence remains. The five remaining features are standardised in each fold with the mean and standard deviation of its training partition.
+
+The original version of the dataset is already imbalanced, with MeanIR = 1.67. To obtain the balanced version, Spondylolisthesis and Normal patients have been removed at random, with a fixed seed, until 60 per class remain. This gives a perfect balance (MeanIR = 1), which maximises the contrast between the two versions.
+
+\section{Experimental protocol}
+
+\subsection{Cross-validation and partitions}
+
+Training and testing use stratified cross-validation with $k = 5$ folds in both versions. In each fold, 20\,\% of the patients form the test set and the rest is split into 75\,\% for training and 25\,\% for validation, that is, 60/20/20 of the total.
+
+The number of folds is limited by the minority class, since with $k = 5$ each test set of the balanced version has 12 patients per class. If $k = 10$ had been chosen instead, there would be 6 patients per class in test, so a single error would move that class's recall by 17\,\% and the per-fold scores would be very noisy. The training set is kept as large as possible because the histogram, Parzen and kn-NN estimate densities in five dimensions and need samples from every class. In addition, the validation set has the same size as the test set so that choosing the hyperparameter is no noisier than the final measurement.
+
+\subsection{Metric}
+
+The metric used to choose the hyperparameters is Macro-F1; Accuracy is used as a reference in the test results.
+Macro-F1:
+
+\[F1_c = \frac{2\,P_c\,R_c}{P_c + R_c}, \qquad \text{Macro-F1} = \frac{1}{C}\sum_{c=1}^{C} F1_c\]
+
+where $P_c$ is the precision and $R_c$ the recall of class $c$. This choice is due to the fact that Accuracy measures the recall of each class weighted by its size. As a result, in the imbalanced version, where Spondylolisthesis weighs 2.5 times more than Hernia (150 versus 60 patients), hits in the large class make up for misses in the small one. Macro-F1 gives the same weight to the three classes and, by combining precision and recall, penalises both the hernias that are missed and the false alarms. Macro-P and Macro-R were discarded because each looks at only one of the two measures.
+
+The results tables give both Accuracy and Macro-F1, so that they can be compared and the pull of the majority class on each classifier can be measured.
+
+\subsection{Hyperparameter tuning}
+
+In each fold, each method is trained with each of its candidate values, the one with the best validation Macro-F1 is chosen, and the model trained with it is measured on test. MLE and Naive Bayes have no hyperparameters. The candidate values go from little smoothing (high variance) to too much (high bias):
+
+\begin{itemize}
+\item Histogram, $b \in \{2, 3, 4, 5, 6\}$ bins per feature, that is, $b^5$ cells (from 32 to 7776) for 36-90 training patients per class.
+\item Parzen, width $h \in \{0.1,\ 0.2,\ 0.3,\ 0.4,\ 0.5,\ 0.75,\ 1,\ 1.5\}$, with a Gaussian window.
+\item Density kn-NN, $k \in \{1, 2, 3, 5, 7, 10, 15, 20\}$, limited by the 36 Hernia patients in training.
+\item k-NN rule, $k \in \{1, 3, 5, 9, 15, 21, 31, 41, 51\}$, odd values to reduce ties.
+\end{itemize}
+
+During testing, the hyperparameter grids were extended whenever the choice fell at one end, so as not to discard a possibly better value. With the current grids, two cases are still at the lower end. The histogram chooses $b = 2$ in two folds because $b = 1$ would be a single cell. Parzen chooses $h = 0.1$ in one fold, but a smaller value ($0.05$) was tried and tied with $0.1$ and $0.2$. In the imbalanced version, Parzen is stable ($h = 0.75$ in four out of five folds), while the k-NN rule varies a lot ($k$ between 9 and 41) because its validation Macro-F1 is almost flat between $k \approx 15$ and 51.
+
+\section{Results}
+
+Table 1 summarises the test results as the mean and standard deviation over the five folds, while Table 2 breaks Macro-F1 down into the F1 of each class.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Imbalanced} & \multicolumn{2}{c}{Balanced} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Classifier & Accuracy & Macro-F1 & Accuracy & Macro-F1 \\
+\midrule
+MLE & 0.823 $\pm$ 0.043 & 0.770 $\pm$ 0.045 & 0.772 $\pm$ 0.072 & 0.770 $\pm$ 0.070 \\
+Naive Bayes & 0.835 $\pm$ 0.043 & 0.795 $\pm$ 0.056 & 0.761 $\pm$ 0.087 & 0.758 $\pm$ 0.078 \\
+Histogram & 0.706 $\pm$ 0.089 & 0.665 $\pm$ 0.099 & 0.594 $\pm$ 0.085 & 0.577 $\pm$ 0.084 \\
+Parzen & 0.784 $\pm$ 0.024 & 0.736 $\pm$ 0.038 & 0.744 $\pm$ 0.030 & 0.742 $\pm$ 0.031 \\
+Density kn-NN & 0.794 $\pm$ 0.031 & 0.755 $\pm$ 0.034 & 0.756 $\pm$ 0.041 & 0.754 $\pm$ 0.039 \\
+k-NN rule & 0.803 $\pm$ 0.013 & 0.766 $\pm$ 0.026 & 0.744 $\pm$ 0.080 & 0.741 $\pm$ 0.081 \\
+\bottomrule
+\end{tabular}
+\caption{Test Accuracy and Macro-F1 (mean $\pm$ standard deviation over 5 folds) for both versions of the dataset.}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Imbalanced} & \multicolumn{3}{c}{Balanced} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Classifier & Hernia & Normal & Spondylo. & Hernia & Normal & Spondylo. \\
+\midrule
+MLE & 0.610 & 0.748 & 0.953 & 0.735 & 0.658 & 0.917 \\
+Naive Bayes & 0.680 & 0.759 & 0.945 & 0.738 & 0.621 & 0.915 \\
+Histogram & 0.534 & 0.638 & 0.822 & 0.564 & 0.474 & 0.694 \\
+Parzen & 0.587 & 0.723 & 0.898 & 0.748 & 0.634 & 0.845 \\
+Density kn-NN & 0.636 & 0.727 & 0.903 & 0.744 & 0.651 & 0.868 \\
+k-NN rule & 0.656 & 0.731 & 0.911 & 0.751 & 0.626 & 0.847 \\
+\bottomrule
+\end{tabular}
+\caption{Test F1 of each class (mean over 5 folds) in both versions.}
+\end{table*}
+
+
+
+\section{Analysis of each classifier}
+
+The results reflect three traits of the dataset. Spondylolisthesis separates well from the other two classes (F1 above 0.84 for every method except the histogram), Hernia and Normal overlap and concentrate the errors, and there are few samples per class (between 36 and 90 training patients).
+
+\textbf{MLE and Naive Bayes.} They are the best in the imbalanced version (0.770 and 0.795 Macro-F1). MLE models how the features vary together and estimates 20 parameters per class (5 means, 5 variances and 10 covariances). Naive Bayes assumes they are independent within each class and only estimates 10 (means and variances). Here that assumption does not fully hold, since moderate dependencies remain, but it reduces the variance of the estimate and achieves a better Macro-F1. However, the observed difference (0.025) is smaller than the standard deviation of both, so it does not allow us to claim that it is really better.
+
+\textbf{Histogram.} It is clearly the worst (0.665 and 0.577), with the largest deviation across folds. With five dimensions, even $b = 2$ produces 32 cells. Moreover, in an earlier test with $b = 5$, 28\,\% of the patients fell into empty cells, with an estimated density of zero for every class. This reflects the curse of dimensionality: the number of cells grows exponentially with the dimension and the dataset is not large enough to fill them. That is why validation chooses low values ($b$ between 2 and 4), which give step-shaped densities with a lot of bias.
+
+\textbf{Parzen and density kn-NN.} They reach between 0.736 and 0.755 Macro-F1 in both versions and are the most stable across folds, with deviations of 0.03-0.04. Both avoid empty cells, since Parzen centres a Gaussian window on the point being classified and kn-NN adjusts the size of its window until it contains $k$ samples of the class. Parzen uses the same width $h$ across the whole space, so it is sometimes too large where there is a lot of data and too small where there is little; the adaptive window of kn-NN avoids that problem and achieves slightly more Macro-F1. However, the difference also falls within both deviations, so neither is clearly better.
+
+\textbf{k-NN rule.} It reaches 0.766 in the imbalanced version, with the lowest deviation of all in that version (0.026); in the balanced one the deviation rises to 0.081. In the imbalanced version it chooses large values of $k$ (between 9 and 41), since they smooth the boundary and reduce the effect of noise where Hernia and Normal overlap. In any case, the plateau of its validation Macro-F1 shows that the result depends little on the exact $k$.
+
+In short, the histogram is the only one clearly worse than the rest, because of the curse of dimensionality. Among the other five, the differences in Macro-F1 stay within a deviation of 0.03 to 0.08, so with 5 folds no reliable ranking can be established.
+
+\section{Comparison between the balanced and the imbalanced version}
+
+Comparing both versions, the Macro-F1 of MLE, Parzen and density kn-NN barely changes (differences of 0.006 or less). Naive Bayes, the k-NN rule and the histogram drop in the balanced version (differences of 0.037, 0.025 and 0.088).
+
+In the imbalanced version, Accuracy is higher than Macro-F1 for every method, by between 0.037 and 0.052, because Spondylolisthesis, the best classified class, accounts for almost half of the data. In the balanced version, by contrast, the three classes weigh the same and the difference falls to 0.001-0.017. Therefore, under imbalance Accuracy gives an optimistic measure and Macro-F1 is a more representative metric.
+
+Table 2 also shows that, although Macro-F1 stays stable between the two versions of the dataset, there is a trade-off in per-class F1 for every classifier except the histogram. When the data is balanced, the F1 of Hernia improves for all of them and that of Normal gets worse, but the mean (Macro-F1) makes these changes cancel out. The likely cause is the prior probability in Bayes' rule, $\hat{c} = \arg\max_c\, p(x \mid c)\,P(c)$, which scores each class by how similar it is to the patient and by how common it is. In the imbalanced version Hernia is the least frequent class, so in doubtful cases between Hernia and Normal the classifier tends to choose Normal. When the data is balanced, both classes weigh the same and some of those cases are classified as Hernia instead. As a result, more hernias are detected, but more normal patients are also mistaken for hernias.
+
+The histogram does not follow this pattern: Hernia barely improves and Normal and Spondylolisthesis get considerably worse. This suggests that, in its case, having less data matters more than the balance between classes itself, since balancing removes training patients and strengthens the effect of the curse of dimensionality.
+
+\section{Conclusions}
+
+The experiment shows that all classifiers obtain very similar results except the histogram, which falls clearly behind. The differences between classifiers do not exceed the variation across folds, so no classifier can be said to be significantly better. In this dataset, the balanced version barely changes the Macro-F1 of most classifiers, but it does change how the hits are distributed. In the imbalanced version Accuracy gives too good a picture, because it hardly takes the misses in Hernia into account, which is why Macro-F1 was used. Finally, since the balanced version also has fewer patients, the effect of balance cannot be observed on its own, as the effect of the difference in size is introduced as well. Isolating the effect of balance would require a larger dataset.
+
+{\small
+\begin{thebibliography}{2}
+\bibitem[Barreto and Neto(2005)]{barreto}
+Barreto, G. and Neto, A. (2005). Vertebral Column [Dataset]. UCI Machine Learning Repository. \url{https://archive.ics.uci.edu/dataset/212}
+
+\bibitem[Pedregosa et~al.(2011)]{pedregosa}
+Pedregosa, F. et al. (2011). Scikit-learn: Machine Learning in Python. Journal of Machine Learning Research, 12, 2825-2830.
+
+\end{thebibliography}
+}
+\end{document}
